@@ -52,6 +52,7 @@ import type { CardData, CardAction, CardInteraction, SelectionOption, TaskLockDa
 import type { StreamEvent } from '@/agui/stream';
 import { useAgUiStream } from '@/agui/useAgUiStream';
 import { ConfirmCardBubble } from './bubbles/ConfirmCardBubble';
+import { ChartCardBubble } from './bubbles/ChartCardBubble';
 import { EntityCardBubble } from './bubbles/EntityCardBubble';
 import { SelectionCardBubble } from './bubbles/SelectionCardBubble';
 import { BulkCardBubble } from './bubbles/BulkCardBubble';
@@ -1373,6 +1374,41 @@ export const Bot = (botProps: BotProps & { class?: string }) => {
       return allMessages;
     });
   };
+
+  // A turn that shows a chart shows its text reply inside the chart card as the caption, not as a second bubble.
+  // The reply's message can sit before OR after the card (the assistant message is created when the turn starts, the
+  // card arrives later), so the search covers the whole turn: from the user message before to the next user message.
+  const turnBounds = (messageIndex: number): [number, number] => {
+    const all = messages();
+    let start = messageIndex;
+    while (start > 0 && all[start - 1].type !== 'userMessage') start--;
+    let end = messageIndex;
+    while (end < all.length - 1 && all[end + 1].type !== 'userMessage') end++;
+    return [start, end];
+  };
+
+  /** Index of the chart card and of the reply that becomes its caption in the turn containing `messageIndex` (-1 when none). */
+  const chartTurn = (messageIndex: number): { card: number; reply: number } => {
+    const all = messages();
+    const [start, end] = turnBounds(messageIndex);
+    let card = -1;
+    let reply = -1;
+    for (let i = start; i <= end; i++) {
+      const m = all[i];
+      if (m.type === 'cardMessage' && m.card?.type_id === 'chart') card = i;
+      if (m.type === 'apiMessage' && m.message.trim() !== '') reply = i;
+    }
+    return card >= 0 ? { card, reply } : { card: -1, reply: -1 };
+  };
+
+  /** Caption text for the chart card at `cardIndex` ('' for any card but the turn's last one, or before the reply has text). */
+  const chartCaption = (cardIndex: number): string => {
+    const turn = chartTurn(cardIndex);
+    return turn.card === cardIndex && turn.reply >= 0 ? messages()[turn.reply].message.trim() : '';
+  };
+
+  /** True for the reply that is drawn inside a chart card, so its own text bubble must not be shown. */
+  const isChartCaption = (messageIndex: number): boolean => chartTurn(messageIndex).reply === messageIndex;
 
   const updateLastMessage = (text: string) => {
     setMessages((prevMessages) => {
@@ -3922,41 +3958,42 @@ export const Bot = (botProps: BotProps & { class?: string }) => {
                           renderHTML={props.renderHTML}
                         />
                       )}
-                      {message.type === 'apiMessage' && (
-                        <BotBubble
-                          message={message}
-                          fileAnnotations={message.fileAnnotations}
-                          chatflowid={props.chatflowid}
-                          chatId={chatId()}
-                          apiHost={props.apiHost}
-                          backgroundColor={props.botMessage?.backgroundColor}
-                          textColor={props.botMessage?.textColor}
-                          borderRadius={props.botMessage?.borderRadius}
-                          padding={props.botMessage?.padding}
-                          boxShadow={props.botMessage?.boxShadow}
-                          bubbleFontSize={props.botMessage?.fontSize}
-                          feedbackColor={props.feedback?.color}
-                          showAvatar={props.botMessage?.showAvatar}
-                          avatarSrc={props.botMessage?.avatarSrc}
-                          chatFeedbackStatus={chatFeedbackStatus()}
-                          fontSize={props.fontSize}
-                          isLoading={loading() && index() === messages().length - 1}
-                          showAgentMessages={props.showAgentMessages}
-                          handleActionClick={(elem, action) => handleActionClick(elem, action)}
-                          sourceDocsTitle={props.sourceDocsTitle}
-                          handleSourceDocumentsClick={(sourceDocuments) => {
-                            setSourcePopupSrc(sourceDocuments);
-                            setSourcePopupOpen(true);
-                          }}
-                          dateTimeToggle={props.dateTimeToggle}
-                          renderHTML={props.renderHTML}
-                          isTTSEnabled={isTTSEnabled()}
-                          isTTSLoading={isTTSLoading()}
-                          isTTSPlaying={isTTSPlaying()}
-                          handleTTSClick={handleTTSClick}
-                          handleTTSStop={handleTTSStop}
-                        />
-                      )}
+                      {message.type === 'apiMessage' &&
+                        (!isChartCaption(index()) || (props.showAgentMessages && !!message.agentReasoning?.length)) && (
+                          <BotBubble
+                            message={isChartCaption(index()) ? { ...message, message: '' } : message}
+                            fileAnnotations={message.fileAnnotations}
+                            chatflowid={props.chatflowid}
+                            chatId={chatId()}
+                            apiHost={props.apiHost}
+                            backgroundColor={props.botMessage?.backgroundColor}
+                            textColor={props.botMessage?.textColor}
+                            borderRadius={props.botMessage?.borderRadius}
+                            padding={props.botMessage?.padding}
+                            boxShadow={props.botMessage?.boxShadow}
+                            bubbleFontSize={props.botMessage?.fontSize}
+                            feedbackColor={props.feedback?.color}
+                            showAvatar={props.botMessage?.showAvatar}
+                            avatarSrc={props.botMessage?.avatarSrc}
+                            chatFeedbackStatus={chatFeedbackStatus()}
+                            fontSize={props.fontSize}
+                            isLoading={loading() && index() === messages().length - 1}
+                            showAgentMessages={props.showAgentMessages}
+                            handleActionClick={(elem, action) => handleActionClick(elem, action)}
+                            sourceDocsTitle={props.sourceDocsTitle}
+                            handleSourceDocumentsClick={(sourceDocuments) => {
+                              setSourcePopupSrc(sourceDocuments);
+                              setSourcePopupOpen(true);
+                            }}
+                            dateTimeToggle={props.dateTimeToggle}
+                            renderHTML={props.renderHTML}
+                            isTTSEnabled={isTTSEnabled()}
+                            isTTSLoading={isTTSLoading()}
+                            isTTSPlaying={isTTSPlaying()}
+                            handleTTSClick={handleTTSClick}
+                            handleTTSStop={handleTTSStop}
+                          />
+                        )}
                       <Show when={message.restartConversation}>
                         <button
                           type="button"
@@ -4007,6 +4044,20 @@ export const Bot = (botProps: BotProps & { class?: string }) => {
                             textColor={props.botMessage?.textColor}
                             fontSize={props.fontSize}
                             onAction={handleCardAction}
+                          />
+                        </div>
+                      )}
+                      {message.type === 'cardMessage' && message.card?.type_id === 'chart' && (
+                        <div class="flex justify-center mb-2">
+                          <ChartCardBubble
+                            card={message.card}
+                            caption={chartCaption(index())}
+                            onDrill={(question) => {
+                              if (!loading()) handleSubmit(question);
+                            }}
+                            backgroundColor={props.botMessage?.backgroundColor}
+                            textColor={props.botMessage?.textColor}
+                            fontSize={props.fontSize}
                           />
                         </div>
                       )}

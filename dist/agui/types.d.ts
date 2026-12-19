@@ -11,7 +11,7 @@ export type CardAction = {
 };
 export type CardData = {
     card_id: string;
-    type_id: 'entity' | 'selection' | 'progress' | 'confirm' | 'bulk_progress' | 'bulk_summary';
+    type_id: 'entity' | 'selection' | 'progress' | 'confirm' | 'bulk_progress' | 'bulk_summary' | 'chart';
     data: Record<string, any>;
     actions: CardAction[];
 };

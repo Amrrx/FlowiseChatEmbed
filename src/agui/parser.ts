@@ -6,7 +6,7 @@ const parseCustomEvent = (event: AGUIEvent): AGUIAction | null => {
 
   if (!value || typeof value !== 'object') return null;
 
-  if (name === 'entity_card' || name === 'selection_card' || name === 'progress_card') {
+  if (name === 'entity_card' || name === 'selection_card' || name === 'progress_card' || name === 'chart_card') {
     return { type: 'card', card: value as CardData };
   }
 
